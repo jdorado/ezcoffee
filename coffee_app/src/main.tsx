@@ -1,8 +1,8 @@
 import {Fragment,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import type {PointerEvent as ReactPointerEvent} from 'react'
-import {api,blankShot,today} from './api'
+import {api,ApiError,blankShot,today} from './api'
 import {copyCoffeeContext} from './copyContext'
-import type {BrewProfile,Bean,ChatIntent,Coffee,Shot,Message,RecipeOptions,RecipeVariant,TrackedField} from './api'
+import type {BrewProfile,Bean,ChatIntent,Coffee,Shot,Message,RecipeProposal,RecipeVariant,TrackedField} from './api'
 import ChatComposer from './components/chat/ChatComposer'
 import ThinkingCounter from './components/chat/ThinkingCounter'
 import {marked} from 'marked'
@@ -97,7 +97,8 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
  const generatingRef=useRef(false)
  const [jobCoffeeId,setJobCoffeeId]=useState<string|null>(null)
  const [jobProgress,setJobProgress]=useState('Reviewing shots'),[planNotice,setPlanNotice]=useState<{coffeeId:string;text:string;viewReply?:boolean}|null>(null)
- const [recipeProposals,setRecipeProposals]=useState<Record<string,{jobId:string;options:RecipeOptions}|undefined>>({})
+ const [recipeProposals,setRecipeProposals]=useState<Record<string,RecipeProposal>>({})
+ const stateReads=useRef({started:0,applied:0})
  const [choosingRecipe,setChoosingRecipe]=useState(false)
  const [copyingContext,setCopyingContext]=useState(false),[copyNotice,setCopyNotice]=useState('')
  const copyingContextRef=useRef(false)
@@ -110,7 +111,22 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
   saved=>setShots(rows=>rows.map(row=>row.id===saved.id&&row.revision<=saved.revision?saved:row)),
   refresh,
  )
- async function refresh(){const state=await api('/state');if(snapshotOwner)setTimeout(()=>writeSnapshot(snapshotOwner,buildTime,state),0);setBeans(state.beans||[]);setCoffees(state.coffees);setShots(rows=>{const known=new Map(rows.map(row=>[row.id,row]));return state.shots.map((row:Shot)=>{const current=known.get(row.id);return current&&current.revision>row.revision?current:row})});setMessages(state.messages);setBrewProfile(state.profile||fallbackProfile);setChatEnabled(state.capabilities?.chat??profile.chatEnabled);setRecipeOptionsEnabled(state.capabilities?.plan_variants===true);setPlanEditingReady(true);setSelected(prev=>initialCoffeeSelection(state.coffees,prev));if(state.active_job){setJob(state.active_job.id);setJobCoffeeId(state.active_job.coffee_id??null);setJobProgress(state.active_job.phase==='saving'?'Saving plan':'Reviewing shots')}setLoading(false);return state}
+ async function refresh(){
+  const read=++stateReads.current.started,state=await api('/state')
+  if(read<stateReads.current.applied)return state
+  stateReads.current.applied=read
+  if(snapshotOwner)setTimeout(()=>writeSnapshot(snapshotOwner,buildTime,state),0)
+  setBeans(state.beans||[]);setCoffees(state.coffees)
+  setShots(rows=>{const known=new Map(rows.map(row=>[row.id,row]));return state.shots.map((row:Shot)=>{const current=known.get(row.id);return current&&current.revision>row.revision?current:row})})
+  setMessages(state.messages);setBrewProfile(state.profile||fallbackProfile)
+  setChatEnabled(state.capabilities?.chat??profile.chatEnabled)
+  setRecipeOptionsEnabled(state.capabilities?.plan_variants===true);setPlanEditingReady(true)
+  setSelected(prev=>initialCoffeeSelection(state.coffees,prev))
+  if(state.recipe_proposals!==undefined)setRecipeProposals(state.recipe_proposals)
+  if(state.active_job){setJob(state.active_job.id);setJobCoffeeId(state.active_job.coffee_id??null);setJobProgress(state.active_job.phase==='saving'?'Saving plan':'Reviewing shots')}
+  setLoading(false)
+  return state
+ }
  useEffect(()=>{if(!loading)try{localStorage.setItem('coffee.selected',selected)}catch{}},[selected,loading])
  async function copyContext(coffeeId:string){if(copyingContextRef.current)return;copyingContextRef.current=true;setCopyingContext(true);setCopyNotice('');setError('');try{await copyCoffeeContext(coffeeId);setCopyNotice('Context copied. Paste it into another LLM.')}catch(e){setError('Could not copy context. '+(e as Error).message)}finally{copyingContextRef.current=false;setCopyingContext(false)}}
  useEffect(()=>{setCopyNotice('')},[selected])
@@ -170,15 +186,19 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
      const state=await refresh()
      if(stopped)return
      if(result.intent==='plan_variants'){
-      if(result.status==='complete'&&result.recipe_options){
-       setRecipeProposals(current=>({...current,[result.coffee_id]:{jobId:job,options:result.recipe_options}}))
-       setPlanNotice(null)
-      }else setPlanNotice({coffeeId:result.coffee_id,text:'Could not generate both recipes. Try again.',viewReply:true})
+      if(result.status==='complete'){
+       // During rollout an older API can still return options only by polling.
+       // Once /state supports comparisons, never override its validated result.
+       if(state.recipe_proposals===undefined&&!state.active_job&&result.recipe_options){
+        setRecipeProposals(current=>({...current,[result.coffee_id]:{jobId:job,options:result.recipe_options,base:result.plan_base??null}}))
+       }
+       if(!state.active_job)setPlanNotice(null)
+      }else if(!state.active_job)setPlanNotice({coffeeId:result.coffee_id,text:'Could not generate both recipes. Try again.',viewReply:true})
      }else if(result.intent==='plan'){
       const saved=result.saved_plan,confirmed=saved&&state.shots.some((s:Shot)=>s.id===saved.id&&s.revision>=saved.revision&&s.status==='planned'&&s.coffee_id===result.coffee_id)
       setPlanNotice({coffeeId:result.coffee_id,text:result.status==='failed'?'Plan could not be generated. Open chat to retry.':confirmed?'Plan updated':'Could not confirm the saved plan. Open chat for details.',viewReply:true})
      }
-     setJob(null)
+     setJob(current=>current===job?null:current)
      if(result.status==='failed'&&result.intent!=='plan_variants')setError(result.error||'Chat failed')
      return
     }
@@ -198,7 +218,9 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
  const planSave=savedPlan?.id?planAutosave.status[savedPlan.id]:undefined
  const nextPlan=planSave&&savedPlan?{...savedPlan,...planSave.patch}:savedPlan
  const planSaveBusy=!!(planSave?.saving||planSave?.recovering)
- const recipeProposal=chatEnabled&&tracked('paper')?recipeProposals[selected]:undefined
+ const candidate=recipeProposals[selected]
+ const recipeProposal=chatEnabled&&tracked('paper')&&candidate&&
+  (candidate.base?savedPlan?.id===candidate.base.id&&savedPlan.revision===candidate.base.revision:!savedPlan)?candidate:undefined
  const planningBusy=!!(job||sending||retrying||choosingRecipe)
 
  const score=coffee?coffeeScore(shots,coffee,coffees):{score:null,count:0}
@@ -269,11 +291,24 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
     setShots(rows=>rows.some(row=>row.id===saved.id)
      ? rows.map(row=>row.id===saved.id&&row.revision<=saved.revision?saved:row)
      : [...rows,saved])
-    setRecipeProposals(current=>({...current,[selected]:undefined}))
+    discardRecipe(selected,recipeProposal.jobId)
     setPlanNotice({coffeeId:selected,text:'Plan saved.'})
-   }catch(e){setPlanNotice({coffeeId:selected,text:(e as Error).message})}
+   }catch(e){
+    if(e instanceof ApiError&&e.status===409){
+     discardRecipe(selected,recipeProposal.jobId)
+     try{await refresh()}catch{}
+     discardRecipe(selected,recipeProposal.jobId)
+    }
+    setPlanNotice({coffeeId:selected,text:(e as Error).message})
+   }
    finally{choosingRecipeRef.current=false;setChoosingRecipe(false)}
   }
+ function discardRecipe(coffeeId:string,jobId:string){
+  setRecipeProposals(current=>{
+   if(current[coffeeId]?.jobId!==jobId)return current
+   const next={...current};delete next[coffeeId];return next
+  })
+ }
  function clearSuggested(...keys:string[]){setSuggested(current=>{if(!keys.some(key=>current.has(key)))return current;const next=new Set(current);keys.forEach(key=>next.delete(key));return next})}
  function repeat(s:Shot){grindEdited.current=false;setSuggested(new Set());setDraft({...blankShot(selected),dose:s.dose,grind:s.grind,paper:s.paper,temp:s.temp,water_temp_c:s.water_temp_c??null,water_g:s.water_g??null,ice_g:s.ice_g??null,bloom_seconds:s.bloom_seconds??null,basket:s.basket,puck_screen:s.puck_screen,target_yield_g:s.target_yield_g??null,target_yield_max_g:s.target_yield_max_g??null,date:today()})}
  function planExtras(plan:Shot){const extras:Partial<Shot>={};if(tracked('stop_yield_g')){const stop=plan.stop_yield_g??plan.target_yield_g;if(stop!=null)extras.stop_yield_g=stop}if(tracked('pressure')&&plan.pressure)extras.pressure=plan.pressure;return extras}

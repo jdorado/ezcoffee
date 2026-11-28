@@ -6,7 +6,7 @@ const moduleRef = {exports:{}}
 new Function('module','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(moduleRef,moduleRef.exports)
 const {readSnapshot,writeSnapshot,clearSnapshot} = moduleRef.exports
 const memory = (limit=Infinity)=>{const data=new Map();return {data,getItem:key=>data.get(key)??null,removeItem:key=>{data.delete(key)},setItem:(key,value)=>{if(value.length>limit)throw new Error('QuotaExceededError');data.set(key,value)}}}
-const state = {beans:[{id:'bean',name:'Beans',revision:1}],coffees:[{id:'bag',name:'Beans',revision:2}],shots:[{id:'shot',coffee_id:'bag',revision:3}],messages:[{id:'m',role:'user',text:'hello'}],profile:{revision:1},capabilities:{chat:true},active_job:{id:'running'}}
+const state = {beans:[{id:'bean',name:'Beans',revision:1}],coffees:[{id:'bag',name:'Beans',revision:2}],shots:[{id:'shot',coffee_id:'bag',revision:3}],messages:[{id:'m',role:'user',text:'hello'}],profile:{revision:1},capabilities:{chat:true},active_job:{id:'running'},recipe_proposals:{bag:{jobId:'complete'}}}
 
 // A saved state paints the next start, without live job state.
 const store = memory()
@@ -17,6 +17,7 @@ assert.deepEqual(restored.shots,state.shots)
 assert.deepEqual(restored.messages,state.messages)
 assert.equal(restored.capabilities.chat,true)
 assert.equal('active_job' in restored,false)
+assert.equal('recipe_proposals' in restored,false)
 
 // Another account, another build, or damaged data never paints.
 assert.equal(readSnapshot('someone-else','build-1',store),null)
@@ -29,7 +30,7 @@ assert.equal(readSnapshot('owner','build-1',memory()),null)
 assert.equal(readSnapshot('owner','build-1',null),null)
 
 // A full store drops chat history before giving up the logbook.
-const full = memory(JSON.stringify({v:1,owner:'owner',build:'build-1',state:{...state,active_job:undefined,messages:[]}}).length)
+const full = memory(JSON.stringify({v:1,owner:'owner',build:'build-1',state:{...state,active_job:undefined,recipe_proposals:undefined,messages:[]}}).length)
 writeSnapshot('owner','build-1',state,full)
 assert.deepEqual(readSnapshot('owner','build-1',full).messages,[])
 assert.deepEqual(readSnapshot('owner','build-1',full).coffees,state.coffees)

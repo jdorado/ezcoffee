@@ -395,7 +395,8 @@ async def state_for(account_id):
                         **({'reason':reason} if reason else {})
                     })
             messages=visible_messages
-    return {'beans':beans, 'coffees':coffees, 'shots':shots, 'profile':profile, 'messages':messages,'active_job':active_job,'capabilities':{'chat':AI_ENABLED,'plan_variants':AI_ENABLED,'auth':REQUIRE_AUTH,'app_mode':APP_MODE}}
+    proposals=await pending_recipe_proposals(account_id,[row['id'] for row in coffees if not row.get('archived')]) if AI_ENABLED else {}
+    return {'beans':beans, 'coffees':coffees, 'shots':shots, 'profile':profile, 'messages':messages,'active_job':active_job,'recipe_proposals':proposals,'capabilities':{'chat':AI_ENABLED,'plan_variants':AI_ENABLED,'auth':REQUIRE_AUTH,'app_mode':APP_MODE}}
 
 @app.get('/state')
 async def state(request:Request):
@@ -644,6 +645,32 @@ async def next_generated_plan_id(account_id, coffee_id):
     )
     predecessor=previous['id'] if previous else ''
     return prefix+str(uuid.uuid5(uuid.NAMESPACE_URL,json.dumps([coffee_id,predecessor])))
+
+async def pending_recipe_proposals(account_id, coffee_ids):
+    if not coffee_ids: return {}
+    proposals={}
+    plan_slots={}
+    jobs=db.jobs.find({
+        'account_id':account_id,'coffee_id':{'$in':coffee_ids},
+        'intent':'plan_variants','status':'complete','recipe_options':{'$exists':True},
+    }, {'_id':0,'id':1,'coffee_id':1,'recipe_options':1,'plan_base':1,'plan_create_id':1}).sort('_id',-1)
+    async for job in jobs:
+        coffee_id=job['coffee_id']
+        if coffee_id in proposals or not job['recipe_options']: continue
+        base=job.get('plan_base')
+        if coffee_id not in plan_slots:
+            # Read the vacancy token first, as at generation time. It advances
+            # even after a generated plan is logged or soft-deleted.
+            slot=await next_generated_plan_id(account_id,coffee_id)
+            current=await find_planned_shot(account_id,coffee_id)
+            plan_slots[coffee_id]=(slot,current)
+        slot,current=plan_slots[coffee_id]
+        if base:
+            if not current or base!={'id':current['id'],'revision':current['revision']}: continue
+        elif current or job.get('plan_create_id')!=slot or await db.shots.find_one({'account_id':account_id,'id':slot},{'_id':1}):
+            continue
+        proposals[coffee_id]={'jobId':job['id'],'options':job['recipe_options'],'base':base}
+    return proposals
 
 async def chat_prompt(job):
     account_id=job['account_id']

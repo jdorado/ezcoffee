@@ -19,6 +19,9 @@ export function apiErrorMessage(detail:unknown){
   return `${label}: ${issue.msg||'invalid value'}.`
  }).join(' ')
 }
+export class ApiError extends Error{
+ constructor(readonly status:number,message:string){super(message)}
+}
 export async function api(path:string,method='GET',body?:unknown){
  const token=await accessToken()
  const headers:Record<string,string>={}
@@ -26,7 +29,7 @@ export async function api(path:string,method='GET',body?:unknown){
  if(token)headers.Authorization='Bearer '+token
  const response=await fetch(base+path,{method,headers,body:body?JSON.stringify(body):undefined})
  const value=await response.json()
- if(!response.ok)throw new Error(apiErrorMessage(value.detail||value))
+ if(!response.ok)throw new ApiError(response.status,apiErrorMessage(value.detail||value))
  return value
 }
 export type Coffee={id:string;current?:boolean;created_at?:string;bean_id?:string;record_kind?:'bean'|'bag'|'batch';purchased_on?:string;name:string;brand?:string;origin?:string;variety?:string;process?:string;roast_level?:string;single_origin?:string;decaf?:boolean;roast_date:string;bag_g?:number|null;freeze_date?:string;frozen_g?:number|null;frozen_portions?:(125|250)[];thaw_date?:string;portion_g?:125|250|500|null;source_coffee_id?:string;notes:string;tag_color?:string;archived?:boolean;revision:number}
@@ -37,6 +40,7 @@ export type Shot={id?:string;coffee_id:string;revision:number;date:string;record
 export type RecipeVariant='with_paper'|'without_paper'
 export type RecipeOption=Required<Pick<Shot,'dose'|'grind'|'temp'|'target_yield_g'|'target_yield_max_g'|'water_temp_c'|'water_g'|'ice_g'|'bloom_seconds'|'pressure'|'basket'|'puck_screen'>>&{reason:string}
 export type RecipeOptions=Record<RecipeVariant,RecipeOption>
+export type RecipeProposal={jobId:string;options:RecipeOptions;base:{id:string;revision:number}|null}
 export type ChatIntent='chat'|'plan'|'plan_variants'
 export type Message={id:string;coffee_id?:string|null;role:string;text:string;intent?:ChatIntent;failed?:boolean;retryable?:boolean;reason?:string}
 export type TasteBalance=''|'sour'|'slightly_sour'|'balanced'|'slightly_bitter'|'bitter'

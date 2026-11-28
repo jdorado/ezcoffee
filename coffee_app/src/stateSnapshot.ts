@@ -1,10 +1,10 @@
-import type {BrewProfile,Bean,Coffee,Shot,Message} from './api'
+import type {BrewProfile,Bean,Coffee,Shot,Message,RecipeProposal} from './api'
 
 // A read-only copy of the last server state, used only to paint the first screen.
 // Mongo stays canonical: every load replaces this copy, edits still carry revisions,
 // and the copy is ignored across accounts and builds and cleared on sign-out.
-export type ServerState={beans?:Bean[];coffees:Coffee[];shots:Shot[];messages?:Message[];profile?:BrewProfile;capabilities?:{chat?:boolean};active_job?:unknown}
-export type StateSnapshot=Omit<ServerState,'active_job'>
+export type ServerState={beans?:Bean[];coffees:Coffee[];shots:Shot[];messages?:Message[];profile?:BrewProfile;capabilities?:{chat?:boolean};active_job?:unknown;recipe_proposals?:Record<string,RecipeProposal>}
+export type StateSnapshot=Omit<ServerState,'active_job'|'recipe_proposals'>
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 
 const KEY='coffee.snapshot'
@@ -24,8 +24,8 @@ export function clearSnapshot(store:Store|null=browserStore()){try{store?.remove
 
 export function writeSnapshot(owner:string,build:string,state:ServerState,store:Store|null=browserStore()){
  if(!store)return
- // A running job is live server state; chat history is the only unbounded part, so it goes first when storage is full.
- const base={...state,active_job:undefined}
+ // Jobs and actionable recipe choices must come from a fresh server read.
+ const base={...state,active_job:undefined,recipe_proposals:undefined}
  for(const copy of [base,{...base,messages:[]}]){
   try{store.setItem(KEY,JSON.stringify({v:VERSION,owner,build,state:copy}));return}catch{}
  }

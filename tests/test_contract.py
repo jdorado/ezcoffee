@@ -998,6 +998,17 @@ class CoffeeContract(unittest.TestCase):
      self.assertEqual(records['shots_by_paper']['without_paper'][0]['id'],logged['id'])
      self.assertEqual(records['shots_by_paper']['with_paper'],[])
      self.assertEqual(database.shots.count_documents({'coffee_id':coffee_id,'status':'planned'}),int(index>0))
+     expected={'jobId':job_id,'options':pair,'base':result['plan_base']}
+     # A fresh state load restores both recipes and their explanations, with
+     # no additional bridge call, job or shot mutation.
+     count=database.jobs.count_documents({'coffee_id':coffee_id})
+     with patch('src.main.bridge_reply',side_effect=AssertionError('reload must not generate')):
+      for _ in range(2):
+       reopened=self.http.get('/state').json()
+       self.assertIsNone(reopened['active_job'])
+       self.assertEqual(reopened['recipe_proposals'][coffee_id],expected)
+     self.assertEqual(database.jobs.count_documents({'coffee_id':coffee_id}),count)
+     self.assertEqual(database.shots.count_documents({'coffee_id':coffee_id,'status':'planned'}),int(index>0))
      if index:
       self.assertEqual(database.shots.find_one({'id':previous['id']})['revision'],previous['revision'])
      choice_url='/chat/'+job_id+'/plan'
@@ -1007,6 +1018,7 @@ class CoffeeContract(unittest.TestCase):
      self.assertEqual((saved['paper'],saved['grind'],saved['revision']), (paper,grind,index+1))
      self.assertIsNone(saved['yield_g'])
      self.assertEqual(database.shots.count_documents({'coffee_id':coffee_id,'status':'planned'}),1)
+     self.assertNotIn(coffee_id,self.http.get('/state').json()['recipe_proposals'])
      self.assertEqual(self.http.post(choice_url,json={'variant':variant}).json(),saved)
      other=next(option for option in pair if option!=variant)
      self.assertEqual(self.http.post(choice_url,json={'variant':other}).status_code,409)
@@ -1040,8 +1052,17 @@ class CoffeeContract(unittest.TestCase):
    result,calls=self._run_recipe_comparison(database,coffee['id'],'same-pair',same)
    self.assertEqual(result['recipe_options'],same)
    self.assertEqual(len(calls),1)
+   second,_=self._run_recipe_comparison(database,coffee['id'],'later-pair',same)
+   self.assertEqual(second['status'],'complete',second)
+   failed,_=self._run_recipe_comparison(database,coffee['id'],'newer-failed',{})
+   self.assertEqual(failed['status'],'failed',failed)
+   # Newer failed/other-account jobs cannot hide or replace the valid pair.
+   foreign={k:v for k,v in database.jobs.find_one({'id':'later-pair'}).items() if k!='_id'}
+   database.jobs.insert_one({**foreign,'account_id':'another-owner','id':'foreign-pair'})
+   self.assertEqual(self.http.get('/state').json()['recipe_proposals'][coffee['id']]['jobId'],'later-pair')
    updated=self.http.put('/shots/'+row['id'],json={'coffee_id':coffee['id'],'revision':row['revision'],'grind':'9.5'})
    self.assertEqual(updated.status_code,200)
+   self.assertNotIn(coffee['id'],self.http.get('/state').json()['recipe_proposals'])
    self.assertEqual(self.http.post('/chat/same-pair/plan',json={'variant':'with_paper'}).status_code,409)
    saved=database.shots.find_one({'id':row['id']})
    self.assertEqual((saved['grind'],saved['paper'],saved['source']),('9.5','unknown','legacy'))
@@ -1087,12 +1108,16 @@ class CoffeeContract(unittest.TestCase):
    self.assertEqual(self.http.put('/shots/'+saved['id'],json={
     'coffee_id':coffee['id'],'revision':saved['revision'],'status':'logged',
    }).status_code,200)
+   self.assertNotIn(coffee['id'],self.http.get('/state').json()['recipe_proposals'])
    # An old choice still targets the occupied id after the plan is logged.
    self.assertEqual(self.http.post('/chat/concurrent-0/plan',json={'variant':'with_paper'}).status_code,409)
    next_job,_=self._run_recipe_comparison(database,coffee['id'],'concurrent-next',pair)
    self.assertNotEqual(next_job['plan_create_id'],saved['id'])
    next_choice=self.http.post('/chat/concurrent-next/plan',json={'variant':'with_paper'})
    self.assertEqual(next_choice.status_code,200,next_choice.text)
+   chosen=next_choice.json()
+   self.assertEqual(self.http.delete(f"/shots/{chosen['id']}?revision={chosen['revision']}").status_code,200)
+   self.assertNotIn(coffee['id'],self.http.get('/state').json()['recipe_proposals'])
 
  def _use_recipe_test_owner(self,owner):
   from types import SimpleNamespace
@@ -1115,6 +1140,7 @@ class CoffeeContract(unittest.TestCase):
    self.assertEqual(response.json()['intent'],'plan_variants')
    self.assertEqual(self.http.post('/chat',json=request).json(),response.json())
    self.assertEqual(worker.call_count,1)
+   self.assertEqual(self.http.get('/state').json()['active_job']['id'],job_id)
   original_client=httpx.AsyncClient
   with patch('src.services.bridge.httpx.AsyncClient',side_effect=lambda **kwargs:original_client(transport=httpx.MockTransport(respond),**kwargs)):
    self.http.portal.call(run_chat,database.jobs.find_one({'id':job_id}))
