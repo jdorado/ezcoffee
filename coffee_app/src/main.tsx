@@ -23,7 +23,7 @@ import type {InlineShotEdit,ShotMetric,EditableShotField} from './shotEditing'
 import {profile} from './profile'
 import {fallbackProfile} from './profileSettings'
 import ProfileView from './components/ProfileView'
-import {coffeeAgeDays,coffeeScore} from './coffeeScore'
+import {coffeeAgeDays,coffeeScore,roastWindowDays} from './coffeeScore'
 import {coffeePickerRows,initialCoffeeSelection} from './coffeePicker'
 import {readSnapshot,writeSnapshot} from './stateSnapshot'
 import {coffeeHistoryIds,coffeeMessages} from './coffeeHistory'
@@ -47,8 +47,8 @@ const planRecipeFields=['dose','grind','water_temp_c','water_g','ice_g','bloom_s
 function planSuggestions(plan:Shot){return planRecipeFields.filter(field=>plan[field]!=null&&plan[field]!=='')}
 function dateInput(value:string){if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;const match=value.match(/^(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})$/i);if(!match)return '';const month=['january','february','march','april','may','june','july','august','september','october','november','december'].indexOf(match[2].toLowerCase())+1;return match[3]+'-'+String(month).padStart(2,'0')+'-'+match[1].padStart(2,'0')}
 function roastDateLabel(value:string){const iso=dateInput(value);return iso?new Date(iso+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):value||'Unknown'}
-function roastWindow(roastDate:string){const iso=dateInput(roastDate);if(!iso)return {state:'unknown',label:'Roast date unknown'};const age=Math.floor((new Date(today()+'T12:00:00').valueOf()-new Date(iso+'T12:00:00').valueOf())/86400000);if(age<0)return {state:'unknown',label:'Roast date ahead'};if(age<7)return {state:'resting',label:`Resting · ${7-age}d to go`};if(age<=28)return {state:'optimal',label:`Optimal · ${29-age}d left`};return {state:'past',label:`Past peak · day ${age}`}}
-function coffeeWindow(coffee:Coffee){if(!coffee.freeze_date||coffee.bag_g&&coffee.bag_g>(coffee.frozen_g||0)&&!coffee.source_coffee_id)return roastWindow(coffee.roast_date);const age=coffeeAgeDays(coffee,today());if(age==null)return {state:'unknown',label:'Freshness unknown'};if(!coffee.thaw_date)return {state:'unknown',label:`Frozen · ~${age} active days`};if(age<7)return {state:'resting',label:`Resting · ~${7-age} active days to go`};if(age<=28)return {state:'optimal',label:`Optimal · ~${29-age} active days left`};return {state:'past',label:'Past peak'}}
+function roastWindow(coffee:Coffee){const [start,end]=roastWindowDays(coffee),iso=dateInput(coffee.roast_date);if(!iso)return {state:'unknown',label:'Roast date unknown'};const age=Math.floor((new Date(today()+'T12:00:00').valueOf()-new Date(iso+'T12:00:00').valueOf())/86400000);if(age<0)return {state:'unknown',label:'Roast date ahead'};if(age<start)return {state:'resting',label:`Resting · ${start-age}d to go`};if(age<=end)return {state:'optimal',label:`Optimal · ${end+1-age}d left`};return {state:'past',label:`Past peak · day ${age}`}}
+function coffeeWindow(coffee:Coffee){if(!coffee.freeze_date||coffee.bag_g&&coffee.bag_g>(coffee.frozen_g||0)&&!coffee.source_coffee_id)return roastWindow(coffee);const [start,end]=roastWindowDays(coffee),age=coffeeAgeDays(coffee,today());if(age==null)return {state:'unknown',label:'Freshness unknown'};if(!coffee.thaw_date)return {state:'unknown',label:`Frozen · ~${age} active days`};if(age<start)return {state:'resting',label:`Resting · ~${start-age} active days to go`};if(age<=end)return {state:'optimal',label:`Optimal · ~${end+1-age} active days left`};return {state:'past',label:'Past peak'}}
 function RoastWindow({coffee}:{coffee:Coffee}){
  const window=coffeeWindow(coffee),age=coffeeAgeDays(coffee,today()),frozen=window.label.startsWith('Frozen')
  const status=frozen?'Frozen':({resting:'Resting',optimal:'Optimal',past:'Past peak',unknown:'Unknown'} as const)[window.state as 'resting'|'optimal'|'past'|'unknown']

@@ -7,7 +7,10 @@ function day(value?:string|null){
  return Number.isNaN(time)?null:Math.floor(time/86400000)
 }
 
-// Product heuristics, matching the freshness indicator's estimated 7–28 day window.
+// Rule-of-thumb freshness windows in active days: lighter roasts rest longer
+// and keep longer. Unknown roast levels use the medium window.
+const ROAST_WINDOWS:Record<string,[number,number]>={light:[10,35],medium_light:[10,35],medium:[7,28],medium_dark:[4,21],dark:[4,21]}
+export function roastWindowDays(coffee:Pick<Coffee,'roast_level'>):[number,number]{return ROAST_WINDOWS[coffee.roast_level||'']||ROAST_WINDOWS.medium}
 const AGE_HALF_LIFE=14
 const WINDOW_HALF_LIFE=7
 const PEAK_SHARE=.25
@@ -40,7 +43,8 @@ export function coffeeScore(shots:Shot[],coffee:Coffee,coffees:Coffee[]=[coffee]
   // a months-later batch at day 12 should still learn from earlier day-12 brews.
   // Missing roast dates fall back to elapsed brew days; undated shots are neutral.
   const gap=age!=null&&latest.age!=null?Math.abs(latest.age-age):latest.day!=null&&shotDay!=null?Math.max(0,latest.day-shotDay):0
-  const outsideWindow=age==null?null:Math.max(7-age,age-28,0)
+  const [start,end]=roastWindowDays(byId.get(shot.coffee_id)!)
+  const outsideWindow=age==null?null:Math.max(start-age,age-end,0)
   const elapsed=latest.day!=null&&shotDay!=null?Math.max(0,latest.day-shotDay):0
   const penalty=gap/AGE_HALF_LIFE+elapsed/RECENCY_HALF_LIFE+(outsideWindow==null?-Math.log2(.6):outsideWindow/WINDOW_HALF_LIFE)
   return {rating:shot.rating!,penalty,weight:0}

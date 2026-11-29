@@ -128,10 +128,14 @@ def coffee_age_from(coffee,as_of=None):
     thaw=parse_roast_date(coffee.get('thaw_date',''))
     return (freeze-roast).days+((current-thaw).days if thaw is not None and current>=thaw else 0)
 
-def roast_window_label(age):
+# Rule-of-thumb freshness windows in active days; unknown roast levels use medium.
+ROAST_WINDOWS={'light':(10,35),'medium_light':(10,35),'medium':(7,28),'medium_dark':(4,21),'dark':(4,21)}
+
+def roast_window_label(age,roast_level=''):
     if age is None: return 'unknown'
-    if age<7: return f'resting · {7-age} to go'
-    if age<=28: return f'optimal · {29-age} left'
+    start,end=ROAST_WINDOWS.get(roast_level or '',ROAST_WINDOWS['medium'])
+    if age<start: return f'resting · {start-age} to go'
+    if age<=end: return f'optimal · {end+1-age} left'
     return f'past peak · day {age}'
 
 def bean_details(coffee):
@@ -713,7 +717,7 @@ async def chat_prompt(job):
         age=coffee_age_from(bean,shot_day)
         reference.append({'coffee_id':coffee_id,'coffee':bean.get('name',''),'archived':bool(bean.get('archived',False)),
             'coffee_origin':bean.get('origin',''),'coffee_process':bean.get('process',''),'coffee_roast_level':bean.get('roast_level',''),'coffee_decaf':bool(bean.get('decaf',False)),
-            'reference':bool(s.get('reference')),'roast_age_days':age,'roast_window':roast_window_label(age),
+            'reference':bool(s.get('reference')),'roast_age_days':age,'roast_window':roast_window_label(age,bean.get('roast_level')),
             'date':s.get('date',''),'dose':s.get('dose'),'grind':s.get('grind'),'paper':s.get('paper',''),'temp':s.get('temp'),'water_temp_c':s.get('water_temp_c'),
             'water_g':s.get('water_g'),'ice_g':s.get('ice_g'),'bloom_seconds':s.get('bloom_seconds'),'basket':s.get('basket',''),'puck_screen':s.get('puck_screen',''),
             'yield_g':s.get('yield_g'),'stop_yield_g':s.get('stop_yield_g'),'target_yield_g':s.get('target_yield_g'),'target_yield_max_g':s.get('target_yield_max_g'),
@@ -765,7 +769,7 @@ async def chat_prompt(job):
     best_shot={**anchor,'facts':shot_facts(anchor),'taste':anchor.get('taste','')[:240]} if anchor else None
     if selected:
         age=coffee_age_from(selected)
-        selected={**selected,'notes':selected.get('notes','')[:2000],'roast_age_days':age,'roast_window':roast_window_label(age)}
+        selected={**selected,'notes':selected.get('notes','')[:2000],'roast_age_days':age,'roast_window':roast_window_label(age,selected.get('roast_level'))}
     for shot in recent[:6]:
         shot['facts']=shot_facts(shot)
         shot['taste']=shot.get('taste','')[:2000]
