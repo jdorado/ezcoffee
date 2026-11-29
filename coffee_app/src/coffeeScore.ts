@@ -11,6 +11,8 @@ function day(value?:string|null){
 const AGE_HALF_LIFE=14
 const WINDOW_HALF_LIFE=7
 const PEAK_SHARE=.25
+// Older brews of the same bean fade so taste can drift, but are never dropped.
+const RECENCY_HALF_LIFE=180
 
 export function coffeeAgeDays(coffee:Coffee,asOf:string){
  const roast=day(coffee.roast_date),current=day(asOf)
@@ -24,8 +26,9 @@ export function coffeeAgeDays(coffee:Coffee,asOf:string){
 }
 
 export function coffeeScore(shots:Shot[],coffee:Coffee,coffees:Coffee[]=[coffee]){
- const rootId=coffee.source_coffee_id||coffee.id
- const group=coffees.filter(row=>row.id===rootId||row.source_coffee_id===rootId)
+ // Score the bean, not one bag: every bag and thaw of it shares the evidence.
+ const bagId=coffee.source_coffee_id||coffee.id
+ const group=coffees.filter(row=>coffee.bean_id?row.bean_id===coffee.bean_id:row.id===bagId||row.source_coffee_id===bagId)
  const byId=new Map(group.map(row=>[row.id,row]))
  const rated=shots.filter(shot=>byId.has(shot.coffee_id)&&shot.status==='logged'&&shot.rating!=null&&Number.isFinite(shot.rating)&&shot.rating>=1&&shot.rating<=5&&!shot.choked&&!['adjust','bad','choked'].includes(shot.outcome||''))
   .map(shot=>({shot,day:day(shot.date),age:coffeeAgeDays(byId.get(shot.coffee_id)!,shot.date)}))
@@ -38,7 +41,8 @@ export function coffeeScore(shots:Shot[],coffee:Coffee,coffees:Coffee[]=[coffee]
   // Missing roast dates fall back to elapsed brew days; undated shots are neutral.
   const gap=age!=null&&latest.age!=null?Math.abs(latest.age-age):latest.day!=null&&shotDay!=null?Math.max(0,latest.day-shotDay):0
   const outsideWindow=age==null?null:Math.max(7-age,age-28,0)
-  const penalty=gap/AGE_HALF_LIFE+(outsideWindow==null?-Math.log2(.6):outsideWindow/WINDOW_HALF_LIFE)
+  const elapsed=latest.day!=null&&shotDay!=null?Math.max(0,latest.day-shotDay):0
+  const penalty=gap/AGE_HALF_LIFE+elapsed/RECENCY_HALF_LIFE+(outsideWindow==null?-Math.log2(.6):outsideWindow/WINDOW_HALF_LIFE)
   return {rating:shot.rating!,penalty,weight:0}
  })
  // Normalize before exponentiating so even very old bags retain a finite score.
