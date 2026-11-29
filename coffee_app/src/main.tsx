@@ -381,7 +381,7 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
      <div><span className="eyebrow">NEXT {brewWord.toUpperCase()}</span><h2>{nextPlan?'Ready to brew':'Choose the next move'}</h2></div>
      <div className="next-plan-actions">
       {nextPlan&&<button type="button" className="next-plan-generate" disabled={!planEditingReady||!!inlineEdit||inlineSaving||planningBusy||planSaveBusy} onClick={()=>openPlan(nextPlan)}>Edit plan <Icon name="edit"/></button>}
-      {chatEnabled&&<button type="button" className="next-plan-generate" disabled={!!inlineEdit||inlineSaving||planningBusy||planSaveBusy||!coffee||coffee.archived||loggedHistory.length===0} onClick={triageNextShot}>{sending?'Starting…':job?jobProgress+'…':nextPlan||recipeProposal?'Regenerate':'Generate'} <Icon name="arrow"/></button>}
+      {chatEnabled&&<button type="button" className="next-plan-generate" disabled={!!inlineEdit||inlineSaving||planningBusy||planSaveBusy||!coffee||coffee.archived} onClick={triageNextShot}>{sending?'Starting…':job?jobProgress+'…':nextPlan||recipeProposal?'Regenerate':'Generate'} <Icon name="arrow"/></button>}
      </div>
     </div>
     {nextPlan?<div className="next-plan-body">
@@ -391,7 +391,7 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
       onChange={patch=>planAutosave.change(savedPlan,patch)}/>
      {planSave?.saving&&<span className="plan-save-status" role="status">Saving plan…</span>}
      {planSave?.error&&<p className="plan-save-status" role="alert">{planSave.error}</p>}
-    </div>:!recipeProposal&&<p>{loggedHistory.length===0?`Log a ${brewWord} first, then plan the next one.`:tracked('paper')?'Compare recipes with and without a paper filter.':'Chat picks one focused change from your recent shots and best recipes.'}</p>}
+    </div>:!recipeProposal&&<p>{loggedHistory.length===0?`Generate a starting recipe from your other coffees, or log a ${brewWord} first.`:tracked('paper')?'Compare recipes with and without a paper filter.':'Chat picks one focused change from your recent shots and best recipes.'}</p>}
     {recipeProposal&&<div className="recipe-options"><RecipeComparison options={recipeProposal.options} disabled={planningBusy||planSaveBusy||!!inlineEdit||inlineSaving||!!coffee?.archived} onChoose={chooseRecipe}/></div>}
     {chatEnabled&&planNotice?.coffeeId===selected&&<p className="plan-notice" role="status">{planNotice.text}{planNotice.viewReply&&<button type="button" className="text-button" onClick={()=>setChatOpen(true)}>View reply <Icon name="arrow"/></button>}</p>}
     {chatEnabled&&<div className="next-plan-controls"><input aria-label={`Guidance for the next ${brewWord}`} maxLength={500} value={nextGuidance} placeholder="Optional: today it tasted thin; make it sweeter…" onChange={e=>setNextGuidance(e.target.value)}/></div>}

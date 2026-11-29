@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT/'.env')
 load_dotenv(ROOT/'coffee_api/.env.local')
 from src.services.privy_auth import verify_privy_access_token, PrivyAuthError, PrivyConfigError
-from src.services.coaching_context import HISTORY_MESSAGES, COACHING_GUIDANCE, family_coffee_ids, enrich_records, owner_grind_adjustment, preferred_shot
+from src.services.coaching_context import HISTORY_MESSAGES, COACHING_GUIDANCE, family_coffee_ids, enrich_records, owner_grind_adjustment, preferred_shot, preference_overview
 from src.services.bridge import BridgeConfigError, BridgeError, BridgeSettings, PlanSyncError, bridge_reply
 from src.services.recipe_variants import RecipeSettings, RecipeVariants
 APP_MODE = os.getenv('APP_MODE', 'selfhost').strip().lower()
@@ -721,17 +721,7 @@ async def chat_prompt(job):
             'rating':s.get('rating'),'outcome':s.get('outcome','unrated'),'taste_balance':s.get('taste_balance',''),'body':s.get('body',''),'texture':s.get('texture',''),'locked':bool(s.get('locked')),
             'taste':s.get('taste','')[:240]})
         if len(reference)>=15: break
-    overview=[]
-    for current in coffees[:30]:
-        coffee_shots=[shot for shot in all_logged if shot.get('coffee_id')==current['id']]
-        coffee_shots.sort(key=shot_sort_key)
-        rated=[shot['rating'] for shot in coffee_shots if shot.get('rating') is not None]
-        overview.append({'id':current['id'],'name':current['name'],'brand':current.get('brand',''),'origin':current.get('origin',''),
-            'process':current.get('process',''),'roast_level':current.get('roast_level',''),'archived':current.get('archived',False),
-            'logged_count':len(coffee_shots),'locked_count':sum(bool(shot.get('locked')) for shot in coffee_shots),
-            'well_brewed_count':sum(shot.get('outcome')=='good' and not shot.get('choked') for shot in coffee_shots),
-            'average_rating':round(sum(rated)/len(rated),2) if rated else None,
-            'recent_results':[{'date':shot.get('date',''),'outcome':shot.get('outcome','unrated'),'rating':shot.get('rating'),'taste_balance':shot.get('taste_balance',''),'body':shot.get('body',''),'texture':shot.get('texture',''),'taste':shot.get('taste','')[:240]} for shot in coffee_shots[:3]]})
+    overview=preference_overview(list(names.values()),all_logged,datetime.now(timezone.utc).date())
     # Dial-in evidence for the selected coffee: anchor the next test on its best
     # shot, name the direction the last report points, and measure each change.
     selected_shots=[shot for shot in all_logged if selected and shot.get('coffee_id')==selected['id']]

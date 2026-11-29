@@ -1,5 +1,6 @@
 """Bounded context from canonical records and original owner messages; no new ledger."""
 import re
+from datetime import date
 
 HISTORY_MESSAGES = 24
 HISTORY_CHARS = 32000
@@ -98,3 +99,54 @@ def enrich_records(records, owner_messages, selected_shots, related_shots, candi
     records['evidence_limits'] = ['Owner messages are original reports, not measured shot fields.',
         'Same bean can have different bag/batch freshness and preparation; compare provenance.',
         'Candidates are tests, not predictions; missing values remain unknown.']
+
+
+# A bean's taste can drift and one weak bag is not the whole story: older
+# brews fade with this half-life but always keep some weight.
+PREFERENCE_HALF_LIFE_DAYS = 180
+
+
+def preference_overview(coffees, shots, today):
+    """Enjoyment per bean (all bags and thaws) and per bean type, for buying."""
+    bean_of = {c['id']: c.get('bean_id') or c.get('source_coffee_id') or c['id'] for c in coffees}
+    beans = {}
+    for c in coffees:
+        bean = beans.setdefault(bean_of[c['id']], {'name': c['name'], 'brand': c.get('brand', ''),
+            'origin': c.get('origin', ''), 'process': c.get('process', ''), 'roast_level': c.get('roast_level', ''),
+            'archived': True, 'bags': 0, 'logged_count': 0, 'ratings': [], 'last_brewed': ''})
+        bean['archived'] = bean['archived'] and bool(c.get('archived'))
+        bean['bags'] += not c.get('source_coffee_id')
+    for shot in shots:
+        bean = beans.get(bean_of.get(shot.get('coffee_id')))
+        if not bean:
+            continue
+        bean['logged_count'] += 1
+        bean['last_brewed'] = max(bean['last_brewed'], shot.get('date') or '')
+        rating = shot.get('rating')
+        if rating is None or not 1 <= rating <= 5 or shot.get('choked') or shot.get('outcome') in ('adjust', 'bad', 'choked'):
+            continue
+        try:
+            age = max(0, (today - date.fromisoformat(str(shot.get('date') or '')[:10])).days)
+        except ValueError:
+            age = 0
+        bean['ratings'].append((rating, 0.5 ** (age / PREFERENCE_HALF_LIFE_DAYS)))
+
+    def score(ratings):
+        weight = sum(w for _, w in ratings)
+        return {'rated_count': len(ratings), 'average_rating': round(sum(r for r, _ in ratings) / len(ratings), 2) if ratings else None,
+                'recency_weighted_rating': round(sum(r * w for r, w in ratings) / weight, 2) if ratings else None}
+
+    rows = [{**{k: v for k, v in bean.items() if k != 'ratings'}, **score(bean['ratings'])} for bean in beans.values()]
+    rows.sort(key=lambda row: (row['recency_weighted_rating'] is not None, row['recency_weighted_rating'] or 0, row['last_brewed']), reverse=True)
+    types = {}
+    for field in ('origin', 'process', 'roast_level'):
+        groups = {}
+        for bean in beans.values():
+            if bean[field]:
+                group = groups.setdefault(bean[field], {'beans': 0, 'ratings': []})
+                group['beans'] += 1
+                group['ratings'] += bean['ratings']
+        types[field] = sorted(({'value': value, 'beans': g['beans'], **score(g['ratings'])} for value, g in groups.items()),
+                              key=lambda row: row['recency_weighted_rating'] or 0, reverse=True)
+    return {'beans': rows[:40], 'bean_total': len(rows), 'by_type': types,
+            'meaning': f'Every bag and thaw of a bean counts toward it, active or archived. recency_weighted_rating halves a brew\'s weight every {PREFERENCE_HALF_LIFE_DAYS} days; average_rating is unweighted. Few ratings means weak evidence.'}
