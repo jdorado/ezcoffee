@@ -134,7 +134,7 @@ Enjoyment ratings run from 1 to 5 stars in half-star steps, including 3.5 and 4.
 Tap the left or right half of a star to choose a half or whole rating.
 
 Bean details owns one shared coffee definition (name, roaster and bean attributes).
-The coffee page shows the current **bag** (roast date, freezer date, last time
+The coffee page has a small **Bag details** link; its sheet shows the current bag (roast date, freezer date, last time
 some came out) with **Took some out**, **+ Add a bag** and **Edit**. Adding a bag
 or taking some out makes that record current; earlier records stay underneath so
 older shots keep their freshness. The coffee picker shows each bean once, sorted

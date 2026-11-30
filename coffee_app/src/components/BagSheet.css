@@ -15,7 +15,7 @@
 .bag-actions .primary { flex: 1; }
 .bag-delete { color: var(--muted); font-size: 12px; }
 
-.bag-card { display: grid; gap: 12px; margin: 14px 0; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 3px; }
+.bag-card { display: grid; gap: 12px; }
 .bag-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .bag-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 550; }
 .bag-card-pill { font-size: 10px; font-weight: 500; padding: 2px 7px; background: var(--ink); color: var(--surface); border-radius: 3px; }

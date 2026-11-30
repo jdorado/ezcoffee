@@ -9,13 +9,14 @@ export type BagSheetMode=
  |{kind:'add';beanId?:string}
  |{kind:'out';bag:Coffee}
  |{kind:'edit';bag:Coffee;out?:Coffee}
+ |{kind:'bag';bag:Coffee;out?:Coffee}
 
-type Props={mode:BagSheetMode|null;beans:Bean[];coffees:Coffee[];onClose:()=>void;onSaved:(selectId?:string)=>Promise<void>}
+type Props={mode:BagSheetMode|null;beans:Bean[];coffees:Coffee[];onClose:()=>void;onSaved:(selectId?:string)=>Promise<void>;onMode:(mode:BagSheetMode)=>void;archived?:boolean}
 const NEW='new'
 const dateValue=(value='')=>{if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;const time=Date.parse(value);if(Number.isNaN(time))return '';const d=new Date(time);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const levels=[['','Roast level'],['light','Light'],['medium_light','Medium-light'],['medium','Medium'],['medium_dark','Medium-dark'],['dark','Dark']]
 
-export default function BagSheet({mode,beans,coffees,onClose,onSaved}:Props){
+export default function BagSheet({mode,beans,coffees,onClose,onSaved,onMode,archived}:Props){
  const dialog=useRef<HTMLDialogElement>(null)
  const [beanId,setBeanId]=useState(NEW),[name,setName]=useState(''),[brand,setBrand]=useState(''),[level,setLevel]=useState('')
  const [roasted,setRoasted]=useState(''),[frozen,setFrozen]=useState(false),[frozenOn,setFrozenOn]=useState(''),[outOn,setOutOn]=useState('')
@@ -29,7 +30,7 @@ export default function BagSheet({mode,beans,coffees,onClose,onSaved}:Props){
   if(!dialog.current?.open)dialog.current?.showModal()
  },[mode])
  if(!mode)return <dialog ref={dialog} className="bag-sheet" aria-label="Bag" onClose={onClose}/>
- const title=mode.kind==='add'?'Add a bag':mode.kind==='out'?'Took some out':'Edit bag'
+ const title=mode.kind==='add'?'Add a bag':mode.kind==='out'?'Took some out':mode.kind==='edit'?'Edit bag':'Bag details'
  async function run(action:()=>Promise<string|undefined>){
   if(busy)return;setBusy(true);setError('')
   try{const id=await action();await onSaved(id);onClose()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
@@ -66,11 +67,16 @@ export default function BagSheet({mode,beans,coffees,onClose,onSaved}:Props){
   const {bag}=mode
   await run(async()=>{await api(`/coffees/${bag.id}?revision=${bag.revision}`,'DELETE');return undefined})
  }
+ const label=(value='')=>value?new Date(dateValue(value)+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):''
  const bags=(id:string)=>coffees.filter(row=>row.bean_id===id&&!row.source_coffee_id).length
  return <dialog ref={dialog} className="bag-sheet" aria-labelledby="bag-sheet-title" onClose={onClose} onCancel={e=>{if(busy)e.preventDefault()}}>
   <div className="dialog-header"><h2 id="bag-sheet-title">{title}</h2><button type="button" disabled={busy} aria-label="Close" onClick={onClose}>×</button></div>
   {error&&<p role="alert" className="error">{error}</p>}
-  <form className="bag-form" onSubmit={e=>{e.preventDefault();save()}}>
+  {mode.kind==='bag'?<div className="bag-card">
+   <div className="bag-card-title">Roasted {label(mode.bag.roast_date)}{mode.bag.freeze_date&&<span className="bag-card-pill">Frozen</span>}</div>
+   <small>{mode.bag.freeze_date?`Frozen ${label(mode.bag.freeze_date)} · ${mode.out?.thaw_date?`Last out of the freezer ${label(mode.out.thaw_date)}`:'Not taken out yet'}`:'Room temperature'}</small>
+   <div className="bag-card-actions">{mode.bag.freeze_date&&<button type="button" className="bag-card-main" disabled={archived} onClick={()=>onMode({kind:'out',bag:mode.bag})}>Took some out</button>}<button type="button" onClick={()=>onMode({kind:'add',beanId:mode.bag.bean_id})}>+ Add a bag</button><button type="button" className="bag-card-quiet" onClick={()=>onMode({kind:'edit',bag:mode.bag,out:mode.out})}>Edit</button></div>
+  </div>:<form className="bag-form" onSubmit={e=>{e.preventDefault();save()}}>
    {mode.kind==='add'&&<fieldset className="bag-field"><legend>Which coffee</legend>
     {beans.filter(bean=>!bean.archived).map(bean=><button type="button" key={bean.id} className="bag-option" aria-pressed={beanId===bean.id} onClick={()=>setBeanId(bean.id)}><span>{[bean.brand,bean.name].filter(Boolean).join(' ')}</span><small>{bags(bean.id)} bag{bags(bean.id)===1?'':'s'}</small></button>)}
     <button type="button" className="bag-option" aria-pressed={beanId===NEW} onClick={()=>setBeanId(NEW)}><span>+ New coffee</span></button>
@@ -96,6 +102,6 @@ export default function BagSheet({mode,beans,coffees,onClose,onSaved}:Props){
     <button className="primary save" disabled={busy}>{busy?'Saving…':mode.kind==='add'?'Add bag':'Save'}</button>
     {mode.kind==='edit'&&<button type="button" className="bag-delete" disabled={busy} onClick={remove}>Delete bag</button>}
    </div>
-  </form>
+  </form>}
  </dialog>
 }
