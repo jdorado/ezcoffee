@@ -134,11 +134,11 @@ Enjoyment ratings run from 1 to 5 stars in half-star steps, including 3.5 and 4.
 Tap the left or right half of a star to choose a half or whole rating.
 
 Bean details owns one shared coffee definition (name, roaster and bean attributes).
-Each coffee is sequential: recording a **new bag** or **thaw** makes that record
-current and replaces the previous one. The coffee picker shows each bean once,
-sorted by rating. **Dates & history** records roast, freeze and thaw dates and
-keeps earlier records available for corrections. Editing an earlier date does
-not make that record current again.
+The coffee page shows the current **bag** (roast date, freezer date, last time
+some came out) with **Took some out**, **+ Add a bag** and **Edit**. Adding a bag
+or taking some out makes that record current; earlier records stay underneath so
+older shots keep their freshness. The coffee picker shows each bean once, sorted
+by rating.
 
 Weights, remaining grams and freezer capacity are not tracked. Shot logs can be
 incomplete. Brew and chat history remain shared across records of the same bean;

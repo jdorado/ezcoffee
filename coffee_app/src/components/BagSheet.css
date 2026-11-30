@@ -1,0 +1,26 @@
+.bag-sheet { width: min(420px, calc(100% - 28px)); }
+.bag-form { display: grid; gap: 16px; }
+.bag-field { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; font-size: 11px; color: var(--muted); min-width: 0; }
+.bag-field legend { padding: 0; margin-bottom: 6px; }
+.bag-field input, .bag-field select, .bag-new input, .bag-new select { width: 100%; min-width: 0; padding: 10px 9px; font-size: 13px; }
+.bag-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 11px 12px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 3px; font-size: 13px; text-align: left; }
+.bag-option small { color: var(--muted); font-size: 11px; }
+.bag-option[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.bag-new { display: grid; gap: 6px; margin-top: 4px; }
+.bag-seg { display: flex; border: 1px solid var(--line-2); border-radius: 3px; overflow: hidden; }
+.bag-seg button { flex: 1; padding: 10px 6px; font-size: 13px; }
+.bag-seg button[aria-pressed=true] { background: var(--ink); color: var(--surface); }
+.bag-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.bag-actions { display: flex; align-items: center; gap: 12px; }
+.bag-actions .primary { flex: 1; }
+.bag-delete { color: var(--muted); font-size: 12px; }
+
+.bag-card { display: grid; gap: 12px; margin: 14px 0; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 3px; }
+.bag-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bag-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 550; }
+.bag-card-pill { font-size: 10px; font-weight: 500; padding: 2px 7px; background: var(--ink); color: var(--surface); border-radius: 3px; }
+.bag-card small { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.bag-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.bag-card-actions button { padding: 9px 12px; font-size: 12px; border: 1px solid var(--line-2); border-radius: 3px; }
+.bag-card-actions .bag-card-main { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.bag-card-actions .bag-card-quiet { margin-left: auto; border-color: transparent; color: var(--muted); }
