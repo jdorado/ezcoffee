@@ -482,6 +482,17 @@ class CoffeeContract(unittest.TestCase):
   restored=self.http.put('/coffees/'+coffee['id'],json={**archived,'archived':False}).json()
   self.assertFalse(restored['archived'])
   self.assertEqual(self.http.post('/shots',json={'coffee_id':coffee['id']}).status_code,200)
+ def test_new_bag_or_thaw_carries_the_open_plan_and_comparison(self):
+  bean=self.http.post('/beans',json={'name':'Carry plan beans'}).json()
+  bag=self.http.post('/coffees',json={'name':bean['name'],'bean_id':bean['id'],'roast_date':'2026-09-01','freeze_date':'2026-09-02'}).json()
+  plan=self.http.post('/shots',json={'coffee_id':bag['id'],'status':'planned','dose':18}).json()
+  job={'account_id':'test-owner','id':'carry-job','coffee_id':bag['id'],'intent':'plan_variants','status':'complete','recipe_options':{'x':1},'plan_base':{'id':plan['id'],'revision':plan['revision']}}
+  import src.main;self.http.portal.call(src.main.db.jobs.insert_one,dict(job))
+  thaw=self.http.post('/coffees',json={'name':bean['name'],'bean_id':bean['id'],'source_coffee_id':bag['id'],'roast_date':'2026-09-01','freeze_date':'2026-09-02','thaw_date':'2026-09-20'}).json()
+  moved=[row for row in self.http.get('/state').json()['shots'] if row['id']==plan['id']][0]
+  self.assertEqual(moved['coffee_id'],thaw['id'])
+  moved_job=self.http.portal.call(src.main.db.jobs.find_one,{'id':'carry-job'})
+  self.assertEqual(moved_job['coffee_id'],thaw['id'])
  def test_archiving_preserves_history_without_quantity_limits(self):
   bean=self.http.post('/beans',json={'name':'Archive stock beans'}).json()
   frozen=self.http.post('/coffees',json={'name':bean['name'],'bean_id':bean['id'],'roast_date':'2026-09-01','freeze_date':'2026-09-02','bag_g':250,'frozen_g':250}).json()

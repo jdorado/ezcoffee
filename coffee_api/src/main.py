@@ -184,6 +184,8 @@ async def lifespan(app):
                 payload={'account_id':SELFHOST_ACCOUNT,**row}
                 await db[collection].update_one({'account_id':SELFHOST_ACCOUNT,'id':row['id']},{'$setOnInsert':payload},upsert=True)
     await db.jobs.update_many({'status':{'$in':['queued','running']}},{'$set':{'status':'failed','error':'API restarted. Check saved shots before retrying.','error_code':'api_restart','failed_at':now()}})
+    owners={(row['account_id'],row['bean_id']) async for row in db.coffees.find({'record_kind':{'$ne':'bean'},'bean_id':{'$nin':['',None]},'deleted_at':{'$exists':False}},{'account_id':1,'bean_id':1})}
+    for account_id,bean_id in owners: await carry_open_plan(account_id,bean_id)
     yield
     for task in tasks: task.cancel()
     if tasks: await asyncio.gather(*tasks,return_exceptions=True)
@@ -508,7 +510,20 @@ async def write_coffee(key,data,account_id):
         logged=[row async for row in db.shots.find({'account_id':account_id,'coffee_id':key,'status':'logged','deleted_at':{'$exists':False}})]
         if thaw and any(parse_roast_date(row.get('date')) and parse_roast_date(row['date'])<thaw for row in logged):
             raise HTTPException(422,'Batch start cannot fall after an existing shot.')
-    return await save(db.coffees,key,data,account_id)
+    saved=await save(db.coffees,key,data,account_id)
+    if not existing and bean_id and values.get('record_kind')!='bean': await carry_open_plan(account_id,bean_id)
+    return saved
+
+async def carry_open_plan(account_id, bean_id):
+    # A new bag or thaw becomes the bean's current record. The planned shot and
+    # the saved recipe comparison belong to the bean, so they follow the current record.
+    rows=[row async for row in db.coffees.find({'account_id':account_id,'bean_id':bean_id,'record_kind':{'$ne':'bean'},'deleted_at':{'$exists':False}},{'id':1}).sort([('created_at',-1),('_id',-1)])]
+    if len(rows)<2: return
+    current,older=rows[0]['id'],[row['id'] for row in rows[1:]]
+    await db.shots.update_many({'account_id':account_id,'coffee_id':{'$in':older},'status':'planned','deleted_at':{'$exists':False}},{'$set':{'coffee_id':current}})
+    jobs={'account_id':account_id,'coffee_id':{'$in':older},'intent':'plan_variants','status':'complete','recipe_options':{'$exists':True}}
+    await db.jobs.update_many({**jobs,'plan_base':{'$nin':[None]}},{'$set':{'coffee_id':current}})
+    await db.jobs.update_many({**jobs,'plan_base':None},{'$set':{'coffee_id':current,'plan_create_id':await next_generated_plan_id(account_id,current)}})
 @app.post('/shots')
 async def create_shot(data:Shot,request:Request): return await write_shot(str(uuid.uuid4()),data,request.state.account_id)
 @app.put('/shots/{key}')
