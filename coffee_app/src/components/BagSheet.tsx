@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {api,today} from '../api'
-import type {Bean,Coffee} from '../api'
+import type {Bean,Coffee,Shot} from '../api'
 import './BagSheet.css'
 
 // One small sheet for every bag action: a plain list of the bean's bags,
@@ -12,7 +12,7 @@ export type BagSheetMode=
  |{kind:'out';bag:Coffee}
  |{kind:'edit';bag:Coffee}
 
-type Props={mode:BagSheetMode|null;beans:Bean[];coffees:Coffee[];onClose:()=>void;onSaved:(selectId?:string)=>Promise<void>;onMode:(mode:BagSheetMode)=>void;archived?:boolean}
+type Props={mode:BagSheetMode|null;beans:Bean[];coffees:Coffee[];shots:Shot[];onClose:()=>void;onSaved:(selectId?:string)=>Promise<void>;onMode:(mode:BagSheetMode)=>void;archived?:boolean}
 type OutDate={row?:Coffee;date:string;removed?:boolean}
 const NEW='new'
 const dateValue=(value='')=>{if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;const time=Date.parse(value);if(Number.isNaN(time))return '';const d=new Date(time);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -20,13 +20,14 @@ const label=(value='')=>{const v=dateValue(value);return v?new Date(v+'T12:00:00
 const levels=[['','Roast level'],['light','Light'],['medium_light','Medium-light'],['medium','Medium'],['medium_dark','Medium-dark'],['dark','Dark']]
 const newestFirst=(a:string,b:string)=>b.localeCompare(a)
 
-export default function BagSheet({mode,beans,coffees,onClose,onSaved,onMode,archived}:Props){
+export default function BagSheet({mode,beans,coffees,shots,onClose,onSaved,onMode,archived}:Props){
  const dialog=useRef<HTMLDialogElement>(null)
  const [beanId,setBeanId]=useState(NEW),[name,setName]=useState(''),[brand,setBrand]=useState(''),[level,setLevel]=useState('')
  const [roasted,setRoasted]=useState(''),[frozen,setFrozen]=useState(false),[frozenOn,setFrozenOn]=useState(''),[outOn,setOutOn]=useState('')
  const [outs,setOuts]=useState<OutDate[]>([])
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const outsOf=(bag:Coffee)=>coffees.filter(row=>row.source_coffee_id===bag.id).sort((a,b)=>newestFirst(dateValue(a.thaw_date),dateValue(b.thaw_date)))
+ const logged=(id:string)=>shots.filter(shot=>shot.coffee_id===id&&shot.status==='logged').length
  useEffect(()=>{
   if(!mode){dialog.current?.open&&dialog.current.close();return}
   setError('')
@@ -68,8 +69,11 @@ export default function BagSheet({mode,beans,coffees,onClose,onSaved,onMode,arch
   return saved.id
  },backTo)
  async function remove(){
-  if(!mode||mode.kind!=='edit'||!window.confirm('Delete this bag? Its shots will leave the visible logbook.'))return
-  const {bag}=mode
+  if(!mode||mode.kind!=='edit')return
+  const {bag}=mode,count=[bag,...outsOf(bag)].reduce((sum,row)=>sum+logged(row.id),0)
+  // A deleted bag takes its shots out of the logbook, so a bag with shots stays.
+  if(count){setError(`This bag has ${count} logged shot${count===1?'':'s'}, so it can't be deleted. Edit its dates instead.`);return}
+  if(!window.confirm('Delete this bag?'))return
   await run(async()=>{await api(`/coffees/${bag.id}?revision=${bag.revision}`,'DELETE');return undefined},backTo)
  }
  const bags=(id:string)=>coffees.filter(row=>row.bean_id===id&&!row.source_coffee_id).length
@@ -109,7 +113,7 @@ export default function BagSheet({mode,beans,coffees,onClose,onSaved,onMode,arch
     </fieldset>
     {frozen&&<label className="bag-field">Frozen on<input type="date" value={frozenOn} onChange={e=>setFrozenOn(e.target.value)}/></label>}
     {mode.kind==='edit'&&frozen&&<fieldset className="bag-field"><legend>Out of the freezer</legend>
-     {outs.map((out,index)=>!out.removed&&<div className="bag-out" key={index}><input type="date" value={out.date} onChange={e=>setOut(index,{date:e.target.value})}/><button type="button" aria-label="Remove date" onClick={()=>setOut(index,{removed:true})}>×</button></div>)}
+     {outs.map((out,index)=>!out.removed&&<div className="bag-out" key={index}><input type="date" value={out.date} onChange={e=>setOut(index,{date:e.target.value})}/><button type="button" aria-label="Remove date" onClick={()=>{const count=out.row?logged(out.row.id):0;if(count)setError(`${count} logged shot${count===1?'':'s'} belong to this date, so it can't be removed. Change the date instead.`);else setOut(index,{removed:true})}}>×</button></div>)}
      <button type="button" className="bag-add-date" onClick={()=>setOuts(rows=>[{date:today()},...rows])}>+ Add date</button>
     </fieldset>}
    </>}
