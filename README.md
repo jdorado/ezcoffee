@@ -162,9 +162,12 @@ brew's age. Missing roast dates fall back to elapsed brew dates.
 
 The freshness window depends on roast level, in active days: light and
 medium-light 10–35, medium 7–28 (also used when unset), medium-dark and dark
-4–21. It adds a smooth weight: every seven days outside it halves the influence,
-rather than imposing a sudden cutoff. Each brew's weight also halves every 180
-days of calendar time.
+4–21. It is the strongest weight: every three days outside it halves a brew's
+influence, and a below-usual rating from an outside-window brew is halved again,
+because too fresh or past peak explains it. The result is blended with your usual
+in-window rating (worth one brew), so a single off-window rating cannot define a
+bean. Each brew's weight also halves every 180 days of calendar time.
+
 These are simple product heuristics, not precise freshness predictions. The score
 is the weighted mean plus 25% of the weighted positive differences above that
 mean; a lone high rating's bonus shrinks with its evidence weight. The score

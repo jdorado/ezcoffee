@@ -222,7 +222,7 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
   (candidate.base?savedPlan?.id===candidate.base.id&&savedPlan.revision===candidate.base.revision:!savedPlan)?candidate:undefined
  const planningBusy=!!(job||sending||retrying||choosingRecipe)
 
- const score=coffee?coffeeScore(shots,coffee,coffees):{score:null,count:0}
+ const score=coffee?coffeeScore(shots,coffee,coffees):{score:null,count:0,inWindow:0}
  function changeInlineEdit(edit:InlineShotEdit|null){setInlineEdit(edit);setInlineError('')}
  async function saveInlineShot(edit=inlineEdit){
   if(!edit?.shot.id||inlineSavingRef.current)return
@@ -369,7 +369,7 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
        <div><span>ROASTED</span><strong>{roastDateLabel(coffee.roast_date)}</strong>{coffee.freeze_date&&<small>Frozen {roastDateLabel(coffee.freeze_date)}</small>}</div>
        <div><span>FRESHNESS</span><RoastWindow coffee={coffee}/></div>
        <div><span>{`${brewWord.toUpperCase()}S LOGGED`}</span><strong>{loggedHistory.length}</strong></div>
-       <div><span title="Rated brews from this bag and its batches. Similar effective coffee ages and brews in the estimated freshness window count more; frozen days are paused. Stronger ratings add a small lift according to their weight. Adjustment, failed, choked and planned brews are excluded.">BEAN SCORE</span><strong className={score.score?'bean-score':undefined}>{score.score?`★ ${score.score}/5`:'—'}</strong><small>{score.count?`${score.count} scored ${brewWord}${score.count===1?'':'s'}`:'No scored brews yet'}</small></div>
+       <div><span title="Rated brews from this bag and its batches. Brews inside the roast level's freshness window count most; ratings from too fresh or past-peak brews count much less, and one alone is blended with your usual ratings. Similar coffee ages count more; frozen days are paused. Stronger ratings add a small lift according to their weight. Adjustment, failed, choked and planned brews are excluded.">BEAN SCORE</span><strong className={score.score?'bean-score':undefined}>{score.score?`★ ${score.score}/5`:'—'}</strong><small>{score.count?`${score.count} scored ${brewWord}${score.count===1?'':'s'}${score.inWindow===score.count?'':score.inWindow?` · ${score.inWindow} in window`:' · none in window'}`:'No scored brews yet'}</small></div>
       </div>
      </>}
     </div>
