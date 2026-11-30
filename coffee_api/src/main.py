@@ -725,7 +725,18 @@ async def chat_prompt(job):
             'rating':s.get('rating'),'outcome':s.get('outcome','unrated'),'taste_balance':s.get('taste_balance',''),'body':s.get('body',''),'texture':s.get('texture',''),'locked':bool(s.get('locked')),
             'taste':s.get('taste','')[:240]})
         if len(reference)>=15: break
-    overview=preference_overview(list(names.values()),all_logged,datetime.now(timezone.utc).date())
+    overview=[]
+    for current in coffees[:30]:
+        coffee_shots=[shot for shot in all_logged if shot.get('coffee_id')==current['id']]
+        coffee_shots.sort(key=shot_sort_key)
+        rated=[shot['rating'] for shot in coffee_shots if shot.get('rating') is not None]
+        overview.append({'id':current['id'],'name':current['name'],'brand':current.get('brand',''),'origin':current.get('origin',''),
+            'process':current.get('process',''),'roast_level':current.get('roast_level',''),'archived':current.get('archived',False),
+            'logged_count':len(coffee_shots),'locked_count':sum(bool(shot.get('locked')) for shot in coffee_shots),
+            'well_brewed_count':sum(shot.get('outcome')=='good' and not shot.get('choked') for shot in coffee_shots),
+            'average_rating':round(sum(rated)/len(rated),2) if rated else None,
+            'recent_results':[{'date':shot.get('date',''),'outcome':shot.get('outcome','unrated'),'rating':shot.get('rating'),'taste_balance':shot.get('taste_balance',''),'body':shot.get('body',''),'texture':shot.get('texture',''),'taste':shot.get('taste','')[:240]} for shot in coffee_shots[:3]]})
+    preferences=preference_overview(list(names.values()),all_logged,datetime.now(timezone.utc).date())
     # Dial-in evidence for the selected coffee: anchor the next test on its best
     # shot, name the direction the last report points, and measure each change.
     selected_shots=[shot for shot in all_logged if selected and shot.get('coffee_id')==selected['id']]
@@ -776,7 +787,7 @@ async def chat_prompt(job):
         shot['source']=shot.get('source','')[:500]
     payload={'request':job['message'],'intent':job.get('intent','chat'),'selected_coffee_id':job['coffee_id'],'job_id':job['id'],
         'current_records':{'profile':profile,'equipment_context':equipment_context,'selected_coffee':selected,'scope':'selected coffee plus bounded all-coffee overview',
-            'coffee_catalog':catalog,'coffee_catalog_total':len(coffees),'coffee_overview':overview,'recent_logged_shots':recent[:6],'shot_deltas':deltas,'dial_in_summary':summary,'best_shot_for_coffee':best_shot,'next_shot_candidates':candidates,
+            'coffee_catalog':catalog,'coffee_catalog_total':len(coffees),'coffee_overview':overview,'bean_preferences':preferences,'recent_logged_shots':recent[:6],'shot_deltas':deltas,'dial_in_summary':summary,'best_shot_for_coffee':best_shot,'next_shot_candidates':candidates,
             'planned_next_shot':planned,'reference_shots':reference,'captured_at':now()},
         'action_guidance':{'coffee_fields':['name','brand','origin','variety','process','roast_level','single_origin','decaf','roast_date','freeze_date','thaw_date','source_coffee_id','notes','tag_color','archived','revision'],
             'coffee_field_values':{'process':['washed','natural','honey','anaerobic','wet_hulled','other'],'roast_level':['light','medium_light','medium','medium_dark','dark'],'single_origin':['single_origin','blend'],'decaf':'true or false'},

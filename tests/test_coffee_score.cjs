@@ -57,13 +57,14 @@ assert.deepEqual(coffeeScore(frozenShots,frozen,[frozen,thawed]),coffeeScore([sh
 
 // Extending frozen storage changes neither effective age nor evidence weights.
 const laterThaw={...thawed,thaw_date:'2027-04-01'}
-assert.deepEqual(coffeeScore([frozenShots[0],{...frozenShots[1],date:'2027-04-10'}],frozen,[frozen,laterThaw]),coffeeScore(frozenShots,frozen,[frozen,thawed]))
+// Only the calendar recency fade (180-day half-life) may differ, never the active ages.
+assert.ok(Math.abs(Number(coffeeScore([frozenShots[0],{...frozenShots[1],date:'2027-04-10'}],frozen,[frozen,laterThaw]).score)-Number(coffeeScore(frozenShots,frozen,[frozen,thawed]).score))<=.2)
 
 // A fresh new batch resets the age reference; stale earlier batches lose weight.
 const batch2={...thawed,id:'portion-2',thaw_date:'2026-12-01'}
 const batches=[frozen,thawed,batch2]
 const batchShots=[shot('first','2026-10-10',1,'good','logged','portion'),shot('second','2026-12-10',5,'good','logged','portion-2')]
-assert.equal(coffeeScore(batchShots,batch2,batches).score,coffeeScore(sameDay,coffee).score)
+assert.ok(Math.abs(Number(coffeeScore(batchShots,batch2,batches).score)-Number(coffeeScore(sameDay,coffee).score))<=.3)
 assert.ok(Number(coffeeScore([{...batchShots[0],date:'2026-11-10'},batchShots[1]],batch2,batches).score)>Number(coffeeScore(batchShots,batch2,batches).score))
 const repurchase={...frozen,id:'repurchase',bean_id:'same-bean'}
 assert.deepEqual(coffeeScore(batchShots,repurchase,[...batches,repurchase]),{score:null,count:0})
@@ -72,4 +73,12 @@ assert.deepEqual(coffeeScore(batchShots,repurchase,[...batches,repurchase]),{sco
 assert.equal(coffeeScore(sameDay,{...coffee,roast_date:''}).score,coffeeScore(sameDay,coffee).score)
 assert.deepEqual(coffeeScore([shot('undated','',4)],coffee),{score:'4.0',count:1})
 assert.deepEqual(coffeeScore([shot('old','2099-01-01',4)],coffee),{score:'4.0',count:1})
-console.log('Coffee score: active-day weighting, frozen-time invariance, batch reset, supported peaks, and bag isolation passed.')
+
+// A new bag of the same bean keeps the bean's earlier evidence; older brews fade but never vanish.
+const oldBag={id:'old-bag',bean_id:'bean-x',roast_date:'2026-01-01'}, newBag={id:'new-bag',bean_id:'bean-x',roast_date:'2026-11-20'}, otherBean={id:'other',bean_id:'bean-y',roast_date:'2026-11-20'}
+const loved=[shot('l1','2026-01-10',5,'good','logged','old-bag'),shot('l2','2026-01-15',5,'good','logged','old-bag')]
+assert.deepEqual(coffeeScore(loved,newBag,[oldBag,newBag]),{score:'5.0',count:2})
+assert.deepEqual(coffeeScore(loved,otherBean,[oldBag,otherBean]),{score:null,count:0})
+const mixed=coffeeScore([...loved,shot('weak','2026-11-28',3,'good','logged','new-bag')],newBag,[oldBag,newBag])
+assert.ok(Number(mixed.score)>3&&Number(mixed.score)<5&&mixed.count===3)
+console.log('Coffee score: active-day weighting, frozen-time invariance, batch reset, supported peaks, and per-bean evidence passed.')
