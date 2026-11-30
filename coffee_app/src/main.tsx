@@ -24,7 +24,7 @@ import {profile} from './profile'
 import {fallbackProfile} from './profileSettings'
 import ProfileView from './components/ProfileView'
 import {coffeeAgeDays,coffeeScore,roastWindowDays} from './coffeeScore'
-import {coffeeBagId,coffeePickerRows,initialCoffeeSelection} from './coffeePicker'
+import {coffeePickerRows,initialCoffeeSelection} from './coffeePicker'
 import {readSnapshot,writeSnapshot} from './stateSnapshot'
 import {coffeeHistoryIds,coffeeMessages} from './coffeeHistory'
 const balances={sour:'Sour',slightly_sour:'Slightly sour',balanced:'Balanced',slightly_bitter:'Slightly bitter',bitter:'Bitter / burnt'} as const
@@ -364,7 +364,7 @@ export default function App({onLogout,snapshotOwner}:{onLogout?:()=>void;snapsho
      </details>
      {coffee&&<>
       <div className="coffee-descriptor">{coffee.archived&&<span className="archived-badge">Archived</span>}{beanSummary(coffee)||'Bean details not set'}</div>
-      <div className="coffee-current-record"><span>{coffeeBatchLabel(coffee)}</span><button type="button" className="text-button" onClick={()=>setBagMode({kind:'bag',bag:coffees.find(row=>row.id===coffeeBagId(coffee))||coffee,out:coffee.source_coffee_id?coffee:undefined})}>Bag details <Icon name="arrow"/></button></div>
+      <div className="coffee-current-record"><span>{coffeeBatchLabel(coffee)}</span><button type="button" className="text-button" onClick={()=>setBagMode({kind:'bag',beanId:coffee.bean_id||''})}>Bag details <Icon name="arrow"/></button></div>
       <div className="coffee-facts">
        <div><span>ROASTED</span><strong>{roastDateLabel(coffee.roast_date)}</strong>{coffee.freeze_date&&<small>Frozen {roastDateLabel(coffee.freeze_date)}</small>}</div>
        <div><span>FRESHNESS</span><RoastWindow coffee={coffee}/></div>

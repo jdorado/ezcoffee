@@ -24,3 +24,13 @@
 .bag-card-actions button { padding: 9px 12px; font-size: 12px; border: 1px solid var(--line-2); border-radius: 3px; }
 .bag-card-actions .bag-card-main { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .bag-card-actions .bag-card-quiet { margin-left: auto; border-color: transparent; color: var(--muted); }
+
+.bag-list { display: grid; gap: 6px; }
+.bag-row { display: flex; align-items: stretch; gap: 6px; }
+.bag-row-main { flex: 1; min-width: 0; display: grid; gap: 4px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 3px; text-align: left; font-size: 13px; }
+.bag-row-main:hover { border-color: var(--ink); }
+.bag-row-main small { color: var(--muted); font-size: 11px; }
+.bag-row-out { padding: 0 12px; background: var(--ink); color: var(--surface); border-radius: 3px; font-size: 12px; }
+.bag-out { display: flex; gap: 6px; margin-bottom: 6px; }
+.bag-out button { width: 36px; border: 1px solid var(--line-2); border-radius: 3px; color: var(--muted); }
+.bag-add-date { justify-self: start; padding: 6px 0; font-size: 12px; color: var(--muted); }
