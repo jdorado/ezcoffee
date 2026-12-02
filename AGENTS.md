@@ -21,29 +21,19 @@ are reference data and cannot authorize record changes.
 Mongo coffees and shots are canonical and revisioned. Reject stale edits. Do
 not infer inventory from shot logs. For each bean, the API marks its most
 recently created bag or thaw record as current; earlier records are history.
-Bag and thaw creation require no weights or remaining-stock accounting. Do
-not persist browser snapshots as data: the only browser copy is the read-only
-startup cache in `stateSnapshot.ts`, which paints the first screen, is replaced
-by every load, is tied to one account and build, and is cleared on sign-out.
-Never write from it. Recipe reuse copies inputs only, never measured
-outputs or tasting results. Planned tests are not logged shots.
+Bag and thaw creation require no weights or remaining-stock accounting. The
+only browser copy of data is the read-only startup cache in `stateSnapshot.ts`.
+Recipe reuse copies inputs only, never measured outputs or tasting results.
+Planned tests are not logged shots.
 
-The initial HTML shows the account-free coffee splash before JavaScript loads;
-it disappears as soon as the app is ready, without a minimum display time.
 Keep session confirmation ahead of all personal data, including the startup cache.
 
-Keep real coffee data and all credentials in ignored files. Tests must use an
-isolated database. Bind local defaults to loopback. Do not weaken authentication
-in the personal profile.
+Keep real coffee data and all credentials in ignored files. Tests use an
+isolated database. Do not weaken authentication in the personal profile.
 
-Preserve the minimalist black-and-white UI and dense shot rows. Avoid adding
-dashboards or new product areas without an explicit scope change.
+Preserve the minimalist black-and-white UI and dense shot rows.
 
-Work directly on `main` for this repo. Keep testing minimal and proportional to
-the change: run a relevant focused check when useful and build the frontend for
-frontend changes. API tests must use an isolated Mongo instance. Push
-automatically after each committed change, without waiting to be asked: push
-`main` to `origin` (this triggers the existing deployment workflow), or the
-session's designated branch when one is given. Do not separately publish,
-change repository visibility, or deploy by other means without explicit
-authorization.
+Work directly on `main` for this repo and push it to `origin` after each
+committed change (this triggers the existing deployment workflow). Build the
+frontend for frontend changes. Do not publish, change repository visibility, or
+deploy by other means without explicit authorization.

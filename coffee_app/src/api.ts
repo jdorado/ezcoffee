@@ -27,7 +27,7 @@ export async function api(path:string,method='GET',body?:unknown){
  const headers:Record<string,string>={}
  if(body)headers['Content-Type']='application/json'
  if(token)headers.Authorization='Bearer '+token
- const response=await fetch(base+path,{method,headers,body:body?JSON.stringify(body):undefined})
+ const response=await fetch(base+path,{method,headers,credentials:'include',body:body?JSON.stringify(body):undefined})
  const value=await response.json()
  if(!response.ok)throw new ApiError(response.status,apiErrorMessage(value.detail||value))
  return value

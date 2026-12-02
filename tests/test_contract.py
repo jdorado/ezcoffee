@@ -528,6 +528,35 @@ class CoffeeContract(unittest.TestCase):
     self.assertEqual(self.http.get('/state',headers={'Authorization':'Bearer test'}).status_code,403)
    with patch('src.main.verify_privy_access_token',AsyncMock(return_value=SimpleNamespace(user_id='owner'))):
     self.assertEqual(self.http.get('/state',headers={'Authorization':'Bearer test'}).status_code,200)
+ def test_device_cookie_resolves_to_the_same_identity_and_stores_only_a_hash(self):
+  import hashlib
+  from datetime import datetime, timedelta, timezone
+  from pymongo import MongoClient
+  anonymous={'Authorization':''}
+  self.assertEqual(self.http.get('/device/me',headers=anonymous).status_code,401)
+  self.assertEqual(self.http.post('/device/session',headers=anonymous).status_code,401)
+  minted=self.http.post('/device/session')
+  self.assertEqual(minted.status_code,200)
+  header=minted.headers['set-cookie']
+  token=header.split(';')[0].split('=',1)[1]
+  for attribute in ('HttpOnly','Secure','SameSite=lax','Max-Age=7776000'):
+   self.assertIn(attribute,header)
+  cookie={'Authorization':'','Cookie':'coffee_device='+token}
+  self.assertEqual(self.http.get('/state',headers=cookie).status_code,200)
+  me=self.http.get('/device/me',headers=cookie)
+  self.assertEqual(me.json()['account_id'],'test-owner')
+  self.assertIn('Max-Age=7776000',me.headers['set-cookie'])
+  with MongoClient(os.environ['MONGO_URL']) as mongo:
+   sessions=mongo[os.environ['MONGO_DB']].device_sessions
+   row=sessions.find_one({'token_hash':hashlib.sha256(token.encode()).hexdigest()})
+   self.assertIsNotNone(row)
+   self.assertNotIn(token,str(row))
+   sessions.update_one({'_id':row['_id']},{'$set':{'expires_at':datetime.now(timezone.utc)-timedelta(seconds=1)}})
+   self.assertEqual(self.http.get('/state',headers=cookie).status_code,401)
+   sessions.update_one({'_id':row['_id']},{'$set':{'expires_at':datetime.now(timezone.utc)+timedelta(days=1)}})
+  self.assertEqual(self.http.get('/state',headers=cookie).status_code,200)
+  self.assertEqual(self.http.delete('/device/session',headers=cookie).status_code,200)
+  self.assertEqual(self.http.get('/state',headers=cookie).status_code,401)
  def test_openrouter_chat_uses_bounded_account_context(self):
   import json
   from pymongo import MongoClient

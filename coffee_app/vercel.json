@@ -15,7 +15,7 @@
   ],
   "headers": [
     {
-      "source": "/assets/(.*\\.js)",
+      "source": "/assets/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -24,7 +24,7 @@
       ]
     },
     {
-      "source": "/sw.js",
+      "source": "/((?!assets/|icons/).*)",
       "headers": [
         {
           "key": "Cache-Control",

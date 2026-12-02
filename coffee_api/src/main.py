@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo.errors import DuplicateKeyError
 from pydantic import BaseModel, Field, model_validator
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT/'.env')
 load_dotenv(ROOT/'coffee_api/.env.local')
 from src.services.privy_auth import verify_privy_access_token, PrivyAuthError, PrivyConfigError
+from src.services import device_session
 from src.services.coaching_context import HISTORY_MESSAGES, COACHING_GUIDANCE, family_coffee_ids, enrich_records, owner_grind_adjustment, preferred_shot, preference_overview
 from src.services.bridge import BridgeConfigError, BridgeError, BridgeSettings, PlanSyncError, bridge_reply
 from src.services.recipe_variants import RecipeSettings, RecipeVariants
@@ -175,6 +177,7 @@ async def lifespan(app):
     if REQUIRE_AUTH and not (os.getenv('PRIVY_APP_SECRET') or os.getenv('P2')):
         raise RuntimeError('PRIVY_APP_SECRET is required when authentication is enabled')
     await client.admin.command('ping')
+    if REQUIRE_AUTH: await device_session.ensure_indexes(db)
     for col in [db.coffees,db.shots,db.jobs,db.messages]: await col.create_index([('account_id',1),('id',1)],unique=True)
     seed_path=ROOT/'data/seed.json'
     if APP_MODE == 'selfhost' and seed_path.exists():
@@ -197,15 +200,20 @@ async def require_owner(request:Request, call_next):
     public=request.method == 'OPTIONS' or request.url.path == '/health'
     if REQUIRE_AUTH and not public:
         header=request.headers.get('Authorization','')
-        if not header.startswith('Bearer '):
-            return JSONResponse({'detail':'Sign in to open your coffee logbook.'},status_code=401)
-        try:
-            actor=await verify_privy_access_token(header[7:])
-        except (PrivyAuthError, PrivyConfigError, httpx.HTTPError) as exc:
-            # Log type plus safe static reason only — never the token, secret,
-            # or verification key. Messages in privy_auth are fixed strings.
-            logger.warning('Privy verification failed (%s: %s)',type(exc).__name__,str(exc)[:120])
-            return JSONResponse({'detail':'Your sign-in expired. Please sign in again.'},status_code=401)
+        if header.startswith('Bearer '):
+            try:
+                actor=await verify_privy_access_token(header[7:])
+            except (PrivyAuthError, PrivyConfigError, httpx.HTTPError) as exc:
+                # Log type plus safe static reason only — never the token, secret,
+                # or verification key. Messages in privy_auth are fixed strings.
+                logger.warning('Privy verification failed (%s: %s)',type(exc).__name__,str(exc)[:120])
+                return JSONResponse({'detail':'Your sign-in expired. Please sign in again.'},status_code=401)
+        else:
+            # A signed-in device holds the API's own cookie, which resolves to the same verified identity.
+            token=request.cookies.get(device_session.COOKIE)
+            actor=await device_session.identity(db,token) if token else None
+            if not actor:
+                return JSONResponse({'detail':'Sign in to open your coffee logbook.'},status_code=401)
         if APP_MODE == 'personal' and actor.user_id != OWNER_SUB:
             return JSONResponse({'detail':'This coffee logbook belongs to a different account.'},status_code=403)
         request.state.account_id=actor.user_id
@@ -214,7 +222,8 @@ async def require_owner(request:Request, call_next):
         request.state.account_id=SELFHOST_ACCOUNT
     return await call_next(request)
 
-app.add_middleware(CORSMiddleware,allow_origins=os.getenv('COFFEE_CORS_ORIGINS','http://127.0.0.1:5176,http://localhost:5176').split(','),allow_methods=['GET','POST','PUT','DELETE'],allow_headers=['Content-Type','Authorization'])
+app.add_middleware(CORSMiddleware,allow_origins=os.getenv('COFFEE_CORS_ORIGINS','http://127.0.0.1:5176,http://localhost:5176').split(','),allow_credentials=True,allow_methods=['GET','POST','PUT','DELETE'],allow_headers=['Content-Type','Authorization'])
+app.add_middleware(GZipMiddleware,minimum_size=1000)
 
 class Coffee(BaseModel):
     name:str=Field(min_length=1,max_length=200)
@@ -317,6 +326,32 @@ async def save(collection, key, data, account_id):
         payload['created_at']=payload['updated_at']
         await collection.insert_one(payload)
     return clean(row if revision else payload)
+
+if REQUIRE_AUTH:
+    @app.get('/device/me')
+    async def device_me(request:Request):
+        # Every open renews the 90-day device session; a request that carries only a Privy token has no session to renew.
+        token=request.cookies.get(device_session.COOKIE)
+        body={'account_id':request.state.account_id,'email':getattr(request.state.actor,'email',None)}
+        if not (token and await device_session.identity(db,token,renew=True)): return body
+        response=JSONResponse(body)
+        device_session.set_cookie(response,token)
+        return response
+    @app.post('/device/session')
+    async def device_mint(request:Request):
+        if not request.headers.get('Authorization','').startswith('Bearer '):
+            return JSONResponse({'detail':'Sign in to open your coffee logbook.'},status_code=401)
+        token=await device_session.mint(db,request.state.actor,request.cookies.get(device_session.COOKIE))
+        response=JSONResponse({'account_id':request.state.account_id})
+        device_session.set_cookie(response,token)
+        return response
+    @app.delete('/device/session')
+    async def device_revoke(request:Request):
+        token=request.cookies.get(device_session.COOKIE)
+        if token: await device_session.revoke(db,token)
+        response=JSONResponse({'ok':True})
+        device_session.clear_cookie(response)
+        return response
 
 @app.get('/health')
 async def health():
