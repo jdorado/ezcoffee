@@ -1,7 +1,9 @@
 import {profile} from './profile'
 
-declare const process: {env: {API_BASE_URL?: string}}
+declare const process: {env: {API_BASE_URL?: string;DEVICE_BASE_URL?: string}}
 const base=process.env.API_BASE_URL||'http://127.0.0.1:8001'
+// Device-session calls go through the app's own origin on Vercel (see webpack.config.cjs); everything else is direct.
+const deviceBase=process.env.DEVICE_BASE_URL??base
 let accessToken:()=>Promise<string|null>=async()=>null
 export function setAccessTokenProvider(provider:()=>Promise<string|null>){accessToken=provider}
 
@@ -27,7 +29,7 @@ export async function api(path:string,method='GET',body?:unknown){
  const headers:Record<string,string>={}
  if(body)headers['Content-Type']='application/json'
  if(token)headers.Authorization='Bearer '+token
- const response=await fetch(base+path,{method,headers,credentials:'include',body:body?JSON.stringify(body):undefined})
+ const response=await fetch((path.startsWith('/device/')?deviceBase:base)+path,{method,headers,credentials:'include',body:body?JSON.stringify(body):undefined})
  const value=await response.json()
  if(!response.ok)throw new ApiError(response.status,apiErrorMessage(value.detail||value))
  return value

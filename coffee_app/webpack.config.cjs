@@ -72,6 +72,8 @@ const loadEnv = () => {
 module.exports = (_env, argv) => {
   const mode = argv.mode || 'development'
   const env = { ...loadEnv(), NODE_ENV: mode }
+  // On Vercel, vercel.json proxies /device/* so the session cookie is set by the app's own origin; elsewhere device calls go to the API like the rest.
+  if (process.env.VERCEL) env.DEVICE_BASE_URL = ''
   if (!env.BUILD_TIME) {
     env.BUILD_TIME = new Date().toISOString()
   }

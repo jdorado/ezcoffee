@@ -1,4 +1,5 @@
 import hashlib
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -44,9 +45,15 @@ async def revoke(db, token: str):
     await db.device_sessions.delete_one({'token_hash': token_hash(token)})
 
 
+# The app's origin proxies /device/* so Safari sees the cookie set by the first-party host (a cookie set by a host on
+# another IP is capped to 7 days); the cookie's Domain lets the API host receive it on credentialed fetches too.
+def _domain() -> str | None:
+    return os.getenv('COFFEE_COOKIE_DOMAIN') or None
+
+
 def set_cookie(response, token: str):
-    response.set_cookie(COOKIE, token, max_age=int(LIFETIME.total_seconds()), httponly=True, secure=True, samesite='lax', path='/')
+    response.set_cookie(COOKIE, token, max_age=int(LIFETIME.total_seconds()), domain=_domain(), httponly=True, secure=True, samesite='lax', path='/')
 
 
 def clear_cookie(response):
-    response.delete_cookie(COOKIE, httponly=True, secure=True, samesite='lax', path='/')
+    response.delete_cookie(COOKIE, domain=_domain(), httponly=True, secure=True, samesite='lax', path='/')

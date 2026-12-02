@@ -535,9 +535,12 @@ class CoffeeContract(unittest.TestCase):
   anonymous={'Authorization':''}
   self.assertEqual(self.http.get('/device/me',headers=anonymous).status_code,401)
   self.assertEqual(self.http.post('/device/session',headers=anonymous).status_code,401)
-  minted=self.http.post('/device/session')
+  from unittest.mock import patch
+  with patch.dict(os.environ,{'COFFEE_COOKIE_DOMAIN':'ezcoffee.space'}):
+   minted=self.http.post('/device/session')
   self.assertEqual(minted.status_code,200)
   header=minted.headers['set-cookie']
+  self.assertIn('Domain=ezcoffee.space',header)
   token=header.split(';')[0].split('=',1)[1]
   for attribute in ('HttpOnly','Secure','SameSite=lax','Max-Age=7776000'):
    self.assertIn(attribute,header)

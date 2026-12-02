@@ -10,6 +10,7 @@ services:
     environment:
       APP_MODE: hosted
       COFFEE_REQUIRE_AUTH: "true"
+      COFFEE_COOKIE_DOMAIN: ezcoffee.space
       BRIDGE_BASE_URL: http://codex-openai-proxy:8100/v1
       COFFEE_CORS_ORIGINS: https://ezcoffee.space,https://www.ezcoffee.space,http://127.0.0.1:5176,http://localhost:5176
     ports:

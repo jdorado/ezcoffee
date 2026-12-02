@@ -9,6 +9,10 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "rewrites": [
     {
+      "source": "/device/:path*",
+      "destination": "https://api.ezcoffee.space/device/:path*"
+    },
+    {
       "source": "/((?!assets/|icons/|sw\\.js$|manifest\\.webmanifest$|offline\\.html$).*)",
       "destination": "/index.html"
     }
